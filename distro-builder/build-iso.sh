@@ -79,6 +79,8 @@ for member in pulsewin rustos-files rustos-theme rustos-pad rustos-term; do
   cp "$SHARED/apps/$member/Cargo.toml" "$CHROOT/root/rustwin-apps/$member/"
   cp -r "$SHARED/apps/$member/src" "$CHROOT/root/rustwin-apps/$member/"
 done
+mkdir -p "$CHROOT/root/rustwin-apps/assets/icons"
+cp "$SHARED/apps/assets/icons/"{crate,etch,forge,pulse}.svg "$CHROOT/root/rustwin-apps/assets/icons/"
 
 # ------------------------------------------------------------ chroot setup
 cat > "$CHROOT/root/chroot-setup.sh" <<'CHROOT_EOF'
@@ -281,8 +283,11 @@ chmod 0644 /etc/skel/.config/mimeapps.list
 
 # Install app icons into the hicolor theme
 mkdir -p /usr/share/icons/hicolor/scalable/apps
-cp apps/assets/icons/crate.svg apps/assets/icons/etch.svg apps/assets/icons/forge.svg apps/assets/icons/pulse.svg /usr/share/icons/hicolor/scalable/apps/ 2>/dev/null || true
-command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache /usr/share/icons/hicolor || true
+cp /root/rustwin-apps/assets/icons/{crate,etch,forge,pulse}.svg /usr/share/icons/hicolor/scalable/apps/
+chmod 0644 /usr/share/icons/hicolor/scalable/apps/{crate,etch,forge,pulse}.svg
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+  gtk-update-icon-cache -f -t /usr/share/icons/hicolor || true
+fi
 
 # Meta+E (Win+E) -> rustos-files.
 # Layer 1: KDE khotkeys custom shortcut.
@@ -452,5 +457,5 @@ log "result:"
 ls -lh "$ISO_PATH"
 sha256sum "$ISO_PATH" | tee "$OUTDIR/rustos-0.3.0-amd64.iso.sha256"
 echo "[build-iso] verify binaries inside squashfs:"
-unsquashfs -l "$ISODIR/live/filesystem.squashfs" 2>/dev/null | grep -E 'usr/local/bin/(pulsewin|rustos-files|rustos-pad|rustos-term)' || true
+unsquashfs -l "$ISODIR/live/filesystem.squashfs" 2>/dev/null | grep -E 'usr/local/bin/(pulsewin|rustos-files|rustos-pad|rustos-term)|usr/share/icons/hicolor/scalable/apps/(crate|etch|forge|pulse)\.svg' || true
 echo "[build-iso] BUILD_ISO_DONE"
