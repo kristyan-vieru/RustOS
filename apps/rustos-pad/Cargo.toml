@@ -1,0 +1,15 @@
+[package]
+name = "rustos-pad"
+version = "0.3.0"
+edition = "2021"
+rust-version = "1.72"
+description = "RustOS Pad — native Rust code and text editor (eframe / egui)"
+
+[dependencies]
+eframe = { workspace = true }
+egui = { workspace = true }
+egui_extras = { workspace = true }
+rfd = { workspace = true }
+arboard = { workspace = true }
+regex = { workspace = true }
+rustos-theme = { path = "../rustos-theme" }

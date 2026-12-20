@@ -1,0 +1,17 @@
+[package]
+name = "rustos-files"
+version = "0.3.0"
+edition = "2021"
+rust-version = "1.72"
+description = "Native Rust File Explorer for RustOS (eframe / egui)"
+
+[dependencies]
+eframe = { workspace = true }
+egui = { workspace = true }
+egui_extras = { workspace = true }
+rfd = { workspace = true }
+arboard = { workspace = true }
+time = { workspace = true }
+rustos-theme = { path = "../rustos-theme" }
+
+[profile.release]

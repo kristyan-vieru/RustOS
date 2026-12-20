@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- Badge: #181f2c rounded square 52px (81.25% of 64), #3e4b61 border -->
+  <rect x="6" y="6" width="52" height="52" rx="11" ry="11" fill="#181f2c" stroke="#3e4b61" stroke-width="2"/>
+
+  <!-- Isometric cube vertices: top(32,21), left(18,32), right(46,32), inner(32,38), bottom(32,52) -->
+  <!-- Top face: bright light steel #eef2f6 -->
+  <polygon points="32,21 46,32 32,38" fill="#eef2f6"/>
+  <polygon points="32,21 32,38 18,32" fill="#eef2f6"/>
+
+  <!-- Left face: mid slate #55637a -->
+  <polygon points="18,32 18,46 32,52" fill="#55637a"/>
+  <polygon points="18,32 32,52 32,38" fill="#55637a"/>
+
+  <!-- Right face: darker slate #2e3848 -->
+  <polygon points="46,32 46,46 32,52" fill="#2e3848"/>
+  <polygon points="46,32 32,52 32,38" fill="#2e3848"/>
+
+  <!-- Seam lines: dark #0f141b -->
+  <line x1="32" y1="21" x2="32" y2="38" stroke="#0f141b" stroke-width="1"/>
+  <line x1="18" y1="32" x2="32" y2="38" stroke="#0f141b" stroke-width="1"/>
+  <line x1="46" y1="32" x2="32" y2="38" stroke="#0f141b" stroke-width="1"/>
+  <line x1="32" y1="38" x2="32" y2="52" stroke="#0f141b" stroke-width="1"/>
+
+  <!-- Orange latch ribbon #f96200: across top face + down front crease from top centre -->
+  <line x1="25" y1="26.5" x2="39" y2="26.5" stroke="#f96200" stroke-width="3" stroke-linecap="round"/>
+  <line x1="32" y1="21" x2="32" y2="52" stroke="#f96200" stroke-width="4" stroke-linecap="round"/>
+</svg>

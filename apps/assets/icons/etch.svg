@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- Badge: #181f2c rounded square, #303a4c hairline border -->
+  <rect x="5" y="5" width="54" height="54" rx="10" ry="10" fill="#181f2c" stroke="#303a4c" stroke-width="1.5"/>
+
+  <!-- Engraved plate / page slab: #e6edf3 fill, #303a4c border -->
+  <rect x="18" y="26" width="28" height="16" rx="3" ry="3" fill="#e6edf3" stroke="#303a4c" stroke-width="1.5"/>
+
+  <!-- Two thick horizontal etched grooves -->
+  <line x1="22" y1="31" x2="42" y2="31" stroke="#8a94a6" stroke-width="3" stroke-linecap="round"/>
+  <line x1="22" y1="37" x2="42" y2="37" stroke="#8a94a6" stroke-width="3" stroke-linecap="round"/>
+
+  <!-- Bold angled chisel/stylus nib in rust orange -->
+  <line x1="22" y1="24" x2="34" y2="40" stroke="#f96200" stroke-width="4" stroke-linecap="round"/>
+
+  <!-- Orange engraved stroke across lower groove -->
+  <line x1="34" y1="40" x2="42" y2="44" stroke="#f96200" stroke-width="3" stroke-linecap="round"/>
+</svg>

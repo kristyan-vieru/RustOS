@@ -1,0 +1,45 @@
+# Rust build outputs (matches apps/target/ and apps/debug/ too)
+debug/
+target/
+**/*.rs.bk
+*.pdb
+
+# Compiled ISOs, VM disks & distro build output (upload the .iso via GitHub Releases)
+distro-builder/output/
+*.iso
+*.img
+*.vdi
+*.vmdk
+*.qcow2
+*.squashfs
+build/
+out/
+work/
+chroot/
+
+# Videos, video screenshots & audio
+docs-videos/
+*.mp4
+*.mov
+*.mkv
+*.avi
+*.webm
+*.wav
+*.mp3
+*.flac
+
+# Python scripts & caches
+*.py
+*.pyc
+__pycache__/
+.venv/
+
+# Local AI tool skills (stays on disk, just skipped on GitHub)
+.kilo/
+.kilocode/
+
+# OS / editor clutter
+Thumbs.db
+Desktop.ini
+.DS_Store
+*.log

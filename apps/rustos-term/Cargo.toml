@@ -1,0 +1,15 @@
+[package]
+name = "rustos-term"
+version = "0.3.0"
+edition = "2021"
+rust-version = "1.72"
+description = "RustOS Term — truecolor PTY terminal emulator (eframe / egui)"
+
+[dependencies]
+eframe = { workspace = true }
+egui = { workspace = true }
+egui_extras = { workspace = true }
+portable-pty = { workspace = true }
+vte = { workspace = true }
+arboard = { workspace = true }
+rustos-theme = { path = "../rustos-theme" }

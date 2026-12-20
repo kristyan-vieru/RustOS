@@ -1,0 +1,12 @@
+[package]
+name = "rustos-theme"
+version = "0.3.0"
+edition = "2021"
+rust-version = "1.72"
+description = "RustOS Fluent Dark design system: shared tokens and egui widget helpers"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+egui = { workspace = true }
