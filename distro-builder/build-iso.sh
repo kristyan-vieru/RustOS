@@ -82,6 +82,12 @@ done
 mkdir -p "$CHROOT/root/rustwin-apps/assets/icons"
 cp "$SHARED/apps/assets/icons/"{crate,etch,forge,pulse}.svg "$CHROOT/root/rustwin-apps/assets/icons/"
 
+# Copy app icons directly into the chroot icon theme (host source survives
+# the chroot-side `rm -rf /root/rustwin-apps` purge).
+mkdir -p "$CHROOT/usr/share/icons/hicolor/scalable/apps"
+cp "$SHARED/apps/assets/icons/"{crate,etch,forge,pulse}.svg "$CHROOT/usr/share/icons/hicolor/scalable/apps/"
+chmod 0644 "$CHROOT/usr/share/icons/hicolor/scalable/apps/"{crate,etch,forge,pulse}.svg
+
 # ------------------------------------------------------------ chroot setup
 cat > "$CHROOT/root/chroot-setup.sh" <<'CHROOT_EOF'
 #!/bin/bash
@@ -281,10 +287,8 @@ x-terminal-emulator=rustos-term.desktop
 MIME_EOF
 chmod 0644 /etc/skel/.config/mimeapps.list
 
-# Install app icons into the hicolor theme
+# Install app icons into the hicolor theme (copied directly from host above).
 mkdir -p /usr/share/icons/hicolor/scalable/apps
-cp /root/rustwin-apps/assets/icons/{crate,etch,forge,pulse}.svg /usr/share/icons/hicolor/scalable/apps/
-chmod 0644 /usr/share/icons/hicolor/scalable/apps/{crate,etch,forge,pulse}.svg
 if command -v gtk-update-icon-cache >/dev/null 2>&1; then
   gtk-update-icon-cache -f -t /usr/share/icons/hicolor || true
 fi

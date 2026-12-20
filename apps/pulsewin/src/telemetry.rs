@@ -157,6 +157,23 @@ pub fn format_uptime(secs: u64) -> String {
 
 const HISTORY_CAP: usize = 60;
 
+#[cfg(target_os = "linux")]
+fn is_thread_group_leader(pid: u32) -> bool {
+    match std::fs::read_to_string(format!("/proc/{pid}/status")) {
+        Ok(contents) => contents
+            .lines()
+            .find_map(|line| line.strip_prefix("Tgid:\t"))
+            .and_then(|value| value.trim().parse::<u32>().ok())
+            .is_some_and(|tgid| tgid == pid),
+        Err(_) => true,
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn is_thread_group_leader(_pid: u32) -> bool {
+    true
+}
+
 pub fn spawn_telemetry(
     snapshot: Arc<RwLock<SystemSnapshot>>,
     control: Arc<TelemetryControl>,
@@ -278,6 +295,9 @@ pub fn spawn_telemetry(
             let mut rows: Vec<ProcessRow> = Vec::with_capacity(system.processes().len());
             for (pid, p) in system.processes() {
                 let pid_u32 = pid.as_u32();
+                if !is_thread_group_leader(pid_u32) {
+                    continue;
+                }
                 let start = p.start_time();
                 let usage = p.disk_usage();
                 let (read_bytes, written_bytes) = (usage.read_bytes, usage.written_bytes);

@@ -408,7 +408,7 @@ impl PadApp {
     fn draw_menu(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             let mark_rect = ui
-                .allocate_exact_size(egui::Vec2::splat(24.0), egui::Sense::hover())
+                .allocate_exact_size(egui::Vec2::new(28.0, 20.0), egui::Sense::hover())
                 .0;
             paint_etch_mark(ui.painter(), mark_rect.center(), 18.0);
             ui.add_space(8.0);

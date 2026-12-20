@@ -1,5 +1,4 @@
 use std::sync::{Arc, RwLock};
-use std::time::Duration;
 
 use crate::telemetry::{PollInterval, SystemSnapshot, TelemetryControl};
 use eframe::egui;
@@ -176,7 +175,7 @@ impl eframe::App for PulseWinApp {
         self.toasts.draw(ctx);
 
         if let Some(d) = self.poll.duration() {
-            ctx.request_repaint_after(d.min(Duration::from_millis(100)));
+            ctx.request_repaint_after(d);
         }
     }
 

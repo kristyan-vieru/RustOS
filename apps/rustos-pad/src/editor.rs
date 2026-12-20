@@ -77,13 +77,17 @@ pub fn editor_ui(
                 },
             )
         });
-        ui.ctx()
-            .request_repaint_after(std::time::Duration::from_millis(30));
         let now = std::time::Instant::now();
-        if now.duration_since(buf.last_blink) >= std::time::Duration::from_millis(CURSOR_BLINK_MS) {
+        let blink_interval = std::time::Duration::from_millis(CURSOR_BLINK_MS);
+        if now.duration_since(buf.last_blink) >= blink_interval {
             buf.caret_on = !buf.caret_on;
             buf.last_blink = now;
         }
+        let next_blink = buf
+            .last_blink
+            .checked_add(blink_interval)
+            .unwrap_or(now);
+        ui.ctx().request_repaint_after(next_blink.saturating_duration_since(now));
         let mut changed = response.clicked()
             || response.double_clicked()
             || response.drag_started()

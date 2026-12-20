@@ -1,14 +1,13 @@
 use std::sync::{Mutex, OnceLock};
 
 use egui::{
-    Align2, Color32, FontFamily, FontId, Id, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui,
-    Vec2,
+    Align2, Color32, FontFamily, FontId, Id, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, Vec2,
 };
 
 use crate::pty::{forge_trace_enabled, forge_trace_ms};
 use crate::screen::{Row, Screen};
 
-use rustos_theme::{ACCENT, TERMINAL_BG, TEXT, TEXT_MUTED};
+use rustos_theme::{ACCENT, BORDER, TERMINAL_BG, TEXT, TEXT_MUTED};
 
 /// Block-cursor orange used by Forge (matches the crate/forge accent).
 const CURSOR_ACCENT: Color32 = Color32::from_rgb(0xF9, 0x62, 0x00);
@@ -48,17 +47,48 @@ pub fn draw_tabs(
         ui.spacing_mut().item_spacing = Vec2::new(4.0, 4.0);
         for (index, tab) in tabs.iter().enumerate() {
             let is_active = index == active;
-            let label = RichText::new(&tab.title).size(12.0).color(if is_active {
-                TEXT
-            } else {
-                TEXT_MUTED
-            });
-            let tab_resp = ui.selectable_label(is_active, label);
 
-            // Nest the close glyph inside the tab pill, at the right edge.
+            let font_id = FontId::new(12.0, FontFamily::Proportional);
+            let text_color = if is_active { TEXT } else { TEXT_MUTED };
+            let galley = ui.fonts(|fonts| {
+                fonts.layout_job(egui::text::LayoutJob::simple(
+                    tab.title.clone(),
+                    font_id.clone(),
+                    text_color,
+                    f32::MAX,
+                ))
+            });
+            let label_w = galley.size().x;
+
+            const PAD_X: f32 = 10.0;
+            const CLOSE_W: f32 = 18.0;
+            const CLOSE_GAP: f32 = 6.0;
+            const HEIGHT: f32 = 22.0;
+
+            let width = PAD_X * 2.0 + label_w + CLOSE_GAP + CLOSE_W;
+            let (rect, resp) =
+                ui.allocate_exact_size(Vec2::new(width, HEIGHT), Sense::click());
+
+            let fill = if is_active { ACCENT } else { Color32::TRANSPARENT };
+            let stroke = if is_active {
+                Stroke::new(1.0_f32, ACCENT)
+            } else {
+                Stroke::new(1.0_f32, BORDER)
+            };
+            ui.painter()
+                .rect(rect, 4.0, fill, stroke, StrokeKind::Middle);
+
+            ui.painter().text(
+                Pos2::new(rect.min.x + PAD_X, rect.center().y),
+                Align2::LEFT_CENTER,
+                &tab.title,
+                font_id,
+                text_color,
+            );
+
             let close_rect = Rect::from_min_size(
-                Pos2::new(tab_resp.rect.right() - 18.0, tab_resp.rect.top() + 2.0),
-                Vec2::splat(16.0),
+                Pos2::new(rect.max.x - PAD_X - CLOSE_W, rect.min.y),
+                Vec2::new(CLOSE_W, HEIGHT),
             );
             let close_resp = ui.interact(
                 close_rect,
@@ -76,7 +106,7 @@ pub fn draw_tabs(
 
             if close_resp.clicked() {
                 actions.push(TabAction::Close(index));
-            } else if tab_resp.clicked() {
+            } else if resp.clicked() {
                 actions.push(TabAction::Select(index));
             }
         }

@@ -1,3 +1,4 @@
+use std::cmp::Ordering;
 use std::collections::VecDeque;
 
 use egui::{
@@ -126,11 +127,19 @@ fn chart(ui: &mut Ui, id: &str, title: &str, accent: Color32, history: &VecDeque
         .set_margin_fraction(Vec2::new(0.0, 0.02))
         .include_y(0.0)
         .include_y(100.0)
-        .label_formatter(|name, value| {
+        .label_formatter(move |name, value| {
+            let y = history
+                .iter()
+                .copied()
+                .min_by(|a, b| {
+                    (value.x - a[0]).abs().partial_cmp(&(value.x - b[0]).abs()).unwrap_or(Ordering::Equal)
+                })
+                .map(|pair| pair[1])
+                .unwrap_or(value.y);
             if name.is_empty() {
-                format!("{:.1}%", value.y)
+                format!("{:.1}%", y)
             } else {
-                format!("{name}: {:.1}%", value.y)
+                format!("{name}: {:.1}%", y)
             }
         })
         .show(ui, |plot_ui| {
