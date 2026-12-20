@@ -194,16 +194,16 @@ apt-get autoremove -y || true
 rm -rf /root/.cargo /root/.rustup /root/rustwin-apps
 apt-get clean
 
-echo "[chroot] PulseWin desktop entry + shortcut config (skel)"
+echo "[chroot] Pulse desktop entry + shortcut config (skel)"
 mkdir -p /usr/share/applications /etc/skel/Desktop /etc/skel/.config/autostart
 cat > /usr/share/applications/org.rustwin.pulsewin.desktop <<'DT_EOF'
 [Desktop Entry]
 Type=Application
-Name=PulseWin
+Name=Pulse
 GenericName=Task Manager
 Comment=Rust Task Manager for Rust Windows OS
 Exec=/usr/local/bin/pulsewin
-Icon=utilities-system-monitor
+Icon=pulse
 Terminal=false
 Categories=System;Monitor;
 StartupNotify=true
@@ -213,15 +213,15 @@ cp /usr/share/applications/org.rustwin.pulsewin.desktop /etc/skel/Desktop/pulsew
 chmod +x /etc/skel/Desktop/pulsewin.desktop
 
 # --------------------------------------------------- rustos-files integration
-echo "[chroot] rustos-files desktop entry, mime default, Win+E shortcut, taskbar pin"
+echo "[chroot] Crate desktop entry, mime default, Win+E shortcut, taskbar pin"
 cat > /usr/share/applications/rustos-files.desktop <<'DT_EOF'
 [Desktop Entry]
 Type=Application
-Name=RustOS Files
+Name=Crate
 GenericName=File Manager
 Comment=Native Rust File Explorer for RustOS
 Exec=/usr/local/bin/rustos-files
-Icon=org.gnome.Nautilus
+Icon=crate
 Terminal=false
 Categories=System;FileManager;
 MimeType=inode/directory;
@@ -240,11 +240,11 @@ fi
 cat > /usr/share/applications/rustos-pad.desktop <<'DT_EOF'
 [Desktop Entry]
 Type=Application
-Name=RustOS Pad
+Name=Etch
 GenericName=Text Editor
 Comment=Native Rust Text Editor for RustOS
 Exec=/usr/local/bin/rustos-pad
-Icon=accessories-text-editor
+Icon=etch
 Terminal=false
 Categories=Office;TextEditor;
 StartupNotify=true
@@ -257,11 +257,11 @@ chmod +x /etc/skel/Desktop/rustos-pad.desktop 2>/dev/null || true
 cat > /usr/share/applications/rustos-term.desktop <<'DT_EOF'
 [Desktop Entry]
 Type=Application
-Name=RustOS Term
+Name=Forge
 GenericName=Terminal
 Comment=Native Rust PTY Terminal Emulator for RustOS
 Exec=/usr/local/bin/rustos-term
-Icon=utilities-terminal
+Icon=forge
 Terminal=false
 Categories=System;TerminalEmulator;
 StartupNotify=true
@@ -279,6 +279,11 @@ x-terminal-emulator=rustos-term.desktop
 MIME_EOF
 chmod 0644 /etc/skel/.config/mimeapps.list
 
+# Install app icons into the hicolor theme
+mkdir -p /usr/share/icons/hicolor/scalable/apps
+cp apps/assets/icons/crate.svg apps/assets/icons/etch.svg apps/assets/icons/forge.svg apps/assets/icons/pulse.svg /usr/share/icons/hicolor/scalable/apps/ 2>/dev/null || true
+command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache /usr/share/icons/hicolor || true
+
 # Meta+E (Win+E) -> rustos-files.
 # Layer 1: KDE khotkeys custom shortcut.
 cat > /etc/skel/.config/khotkeysrc <<'KHOTKEYS_EOF'
@@ -293,24 +298,24 @@ _rustos-pad_Command=/usr/local/bin/rustos-pad
 _rustos-term_Command=/usr/local/bin/rustos-term
 
 [Data]
-_rustos-files_Comment=Launch RustOS Files
+_rustos-files_Comment=Launch Crate
 _rustos-files_Enabled=true
-_rustos-files_Name=Launch RustOS Files
+_rustos-files_Name=Launch Crate
 _rustos-files_Command=/usr/local/bin/rustos-files
 _rustos-files_CommandType=Command
-_rustos-files_Icon=org.gnome.Nautilus
-_rustos-pad_Comment=Launch RustOS Pad
+_rustos-files_Icon=crate
+_rustos-pad_Comment=Launch Etch
 _rustos-pad_Enabled=true
-_rustos-pad_Name=Launch RustOS Pad
+_rustos-pad_Name=Launch Etch
 _rustos-pad_Command=/usr/local/bin/rustos-pad
 _rustos-pad_CommandType=Command
-_rustos-pad_Icon=accessories-text-editor
-_rustos-term_Comment=Launch RustOS Term
+_rustos-pad_Icon=etch
+_rustos-term_Comment=Launch Forge
 _rustos-term_Enabled=true
-_rustos-term_Name=Launch RustOS Term
+_rustos-term_Name=Launch Forge
 _rustos-term_Command=/usr/local/bin/rustos-term
 _rustos-term_CommandType=Command
-_rustos-term_Icon=utilities-terminal
+_rustos-term_Icon=forge
 KHOTKEYS_EOF
 
 # Layer 2 is generated once, below, as a complete file (no duplicate bindings).
@@ -337,7 +342,7 @@ Theme=breeze-dark
 SingleClick=false
 KDE_EOF
 
-# Ctrl+Shift+Esc -> launch pulsewin, Ctrl+Alt+T -> terminal, Win+E -> files.
+# Ctrl+Shift+Esc -> launch Pulse, Ctrl+Alt+T -> Forge, Win+E -> Crate.
 # Generate the complete xbindkeysrc once: repeated `cat >>` appends duplicate
 # bindings, which let KDE/xbindkeys race and launch the wrong app.
 mkdir -p /etc/skel/.config
@@ -359,7 +364,7 @@ XB_EOF
 cat > /etc/skel/.config/autostart/xbindkeys.desktop <<'XB_EOF'
 [Desktop Entry]
 Type=Application
-Name=XBindKeys (Ctrl+Shift+Esc -> PulseWin)
+Name=XBindKeys (Ctrl+Shift+Esc -> Pulse)
 Exec=xbindkeys
 Terminal=false
 X-GNOME-Autostart-enabled=true
@@ -386,6 +391,7 @@ chown -R rustwin:rustwin /home/rustwin/.config /home/rustwin/Desktop /home/rustw
 echo "[chroot] rustwin home overlay: $(ls /home/rustwin/.config/autostart/ | tr '\n' ' ')"
 
 echo "[chroot] initramfs with live-boot hooks"
+cd /
 update-initramfs -u -k all || true
 ls -la /boot/
 
@@ -399,7 +405,7 @@ echo "[chroot] SETUP_DONE"
 CHROOT_EOF
 chmod +x "$CHROOT/root/chroot-setup.sh"
 
-log "running chroot setup (KDE install + pulsewin + rustos-files build; this takes a while)"
+log "running chroot setup (KDE install + Pulse + Crate build; this takes a while)"
 chroot "$CHROOT" /bin/bash /root/chroot-setup.sh 2>&1 | tee "$WORK/chroot-setup.log"
 rm -f "$CHROOT/root/chroot-setup.sh"
 cleanup_mounts
