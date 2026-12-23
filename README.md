@@ -1,10 +1,24 @@
 # RustOS
 
-A lightweight Debian Bookworm live ISO featuring a custom suite of desktop apps written in Rust (`eframe`/`egui`).
+A dual-track operating system project written in Rust: a lightweight **Debian Bookworm live ISO** (`v0.3.0`) with custom `eframe`/`egui` desktop apps, and a **bare-metal `x86_64` UEFI kernel** (`no_std`, `x86_64-unknown-none`).
 
-> **Status:** Early live preview (`v0.3.0`). This is **not** a fully operational or daily-driver OS yet — there is no disk installer, and it is meant to be booted in a VM (QEMU or VirtualBox).
+> **Status:** Early preview. Neither track is a fully operational or daily-driver OS yet — both are meant to be booted and tested in a VM (QEMU or VirtualBox).
 
-## Apps
+## Bare-Metal Kernel (`kernel/`)
+
+A custom UEFI-booted `x86_64` kernel built with zero `std` and zero `core::fmt`, rendering to a `1280x800` linear framebuffer (`#111418` dark theme with orange accents and `noto-sans-mono-bitmap` anti-aliased typography).
+
+| Module | What it does |
+| --- | --- |
+| **`paging.rs`** | Own 4-level x86_64 page tables (`PML4 → PDPT → PD → PT`), identity-mapping the first 1 GiB (kernel, heap, stacks) and UEFI framebuffer (`CR3=0x300000`). |
+| **`memory.rs` & `allocator.rs`** | Physical frame allocator (~459 MiB usable RAM in QEMU) and 1 MiB kernel heap at `0x200000`. |
+| **`task.rs` & `idt.rs`** | Naked `sysv64` context switcher (`16 KiB` 16-byte-aligned task stacks), cooperative round-robin scheduler, and PIT-driven (`IRQ 0`) preemptive multitasking with a 5-tick time slice. |
+| **`ramfs.rs`** | In-memory virtual filesystem (`Vec<u8>` names and contents) seeded with `readme.txt` on boot. |
+| **`pci.rs`** | PCI configuration space enumeration over I/O ports `0xCF8`/`0xCFC` with class decoding. |
+| **`gui.rs`** | Minimal framebuffer desktop compositor with a top bar, `System Info` and `Files` windows, and a centered dock (`ESC`/`q` returns to the shell). |
+| **`shell.rs`** | Interactive shell with clean Backspace/line redraw and built-in commands (`help`, `clear`, `about`, `echo`, `mem`, `ticks`, `heaptest`, `paging`, `ls`, `touch`, `write`, `cat`, `rm`, `ps`, `spawn`, `preempt [on\|off]`, `lspci`, `gui`). |
+
+## Apps (`apps/`)
 
 All apps live in a single Cargo workspace and share a common dark-and-orange theme (`rustos-theme`) with custom SVG icons bundled into the system's icon theme.
 
@@ -18,6 +32,25 @@ All apps live in a single Cargo workspace and share a common dark-and-orange the
 The current ISO runs on KDE Plasma while the core apps are being built out; the plan is to swap KDE for a lighter window manager later on.
 
 ## Try It (VM)
+
+### Bare-Metal Kernel
+
+```powershell
+cd kernel
+.\build-and-run.ps1
+```
+
+Or launch QEMU directly once `build/esp/` is populated:
+
+```powershell
+qemu-system-x86_64 `
+  -machine q35 -m 512M `
+  -drive if=pflash,format=raw,readonly=on,file="C:\Program Files\qemu\share\edk2-x86_64-code.fd" `
+  -drive format=raw,file=fat:rw:build/esp `
+  -serial stdio -net none
+```
+
+### Live ISO (`v0.3.0`)
 
 1. Download `rustos-0.3.0-amd64.iso` (and optionally `rustos-0.3.0-amd64.iso.sha256`) from [Releases](https://github.com/kristyan-vieru/RustOS/releases).
 2. Boot it in **VirtualBox** (4 GB RAM recommended) or **QEMU**:
@@ -44,6 +77,21 @@ Default live user/host: `rustwin@rustos`.
 ## Project Structure
 
 ```text
+kernel/
+├── bootloader/        # UEFI bootloader (BOOTX64.EFI)
+└── kernel/src/
+    ├── main.rs        # Kernel entry & initialization sequence
+    ├── gdt.rs         # Global Descriptor Table
+    ├── idt.rs         # Interrupt Descriptor Table & PIT IRQ 0
+    ├── pic.rs         # Programmable Interrupt Controller
+    ├── memory.rs      # Physical frame allocator
+    ├── allocator.rs   # Kernel heap allocator
+    ├── paging.rs      # 4-level x86_64 page tables (CR3)
+    ├── task.rs        # Cooperative & preemptive multitasking
+    ├── ramfs.rs       # In-memory virtual filesystem
+    ├── pci.rs         # PCI bus enumeration (lspci)
+    ├── gui.rs         # Minimal framebuffer desktop compositor
+    └── shell.rs       # Interactive shell
 apps/
 ├── Cargo.toml
 ├── Cargo.lock
@@ -80,6 +128,9 @@ The resulting ISO is written to `distro-builder/output/rustos-0.3.0-amd64.iso`.
 
 ## Roadmap
 
+- Add VirtIO or AHCI/ATA disk driver for persistent storage beyond `ramfs`
+- Expand `gui.rs` with interactive mouse/window focus and live app views
+- Add user-mode (Ring 3) isolation and syscall interface
 - Replace KDE Plasma with a lighter window manager
 - Add more core desktop apps in Rust
 - Add a disk installer once the base environment is further along
