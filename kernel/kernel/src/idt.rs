@@ -1,6 +1,7 @@
 use core::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use boot_info::serial;
 use crate::pic;
+use crate::task;
 
 static TICKS: AtomicU64 = AtomicU64::new(0);
 
@@ -46,10 +47,11 @@ unsafe fn set_gate(index: usize, addr: u64, ist: u8) {
 }
 
 /// PIT timer IRQ (vector 32 / IRQ 0): increment the static tick counter and
-/// send EOI, then return via IRETQ.
+/// send EOI, then drive the preemptive scheduler tick, then return via IRETQ.
 fn timer_irq() {
     TICKS.fetch_add(1, Ordering::Relaxed);
     unsafe { pic::end_of_interrupt(0); }
+    task::preempt_tick();
 }
 
 /// PS/2 keyboard IRQ (vector 33 / IRQ 1): read scancode from port 0x60,

@@ -140,18 +140,16 @@ impl Screen {
 }
 
 fn demo_entry() {
-    let n = crate::task::demo_tick();
-    boot_info::serial::write_str("[demo] task ");
-    boot_info::serial::write_u64(n);
-    boot_info::serial::write_str(" running\r\n");
+    boot_info::serial::write_str("[demo] background task running\r\n");
     loop {
+        crate::task::demo_tick();
         crate::task::yield_now();
     }
 }
 
 fn handle_cmd(cmd: &[u8], screen: &mut Screen, boot_info: &'static BootInfo) {
     if cmd == b"help" {
-        screen.write_line(b"Commands: help clear mem ticks echo about heaptest ls touch write cat rm paging ps spawn", FG);
+        screen.write_line(b"Commands: help clear mem ticks echo about heaptest ls touch write cat rm paging ps spawn preempt", FG);
     } else if cmd == b"clear" {
         clear_region(screen.fb, screen.stride, screen.fb_pixels, screen.w, screen.h);
         screen.cursor_x = 16;
@@ -268,10 +266,26 @@ fn handle_cmd(cmd: &[u8], screen: &mut Screen, boot_info: &'static BootInfo) {
             screen.write_str(b"  ", FG);
             screen.write_line(state.as_bytes(), FG);
         }
+        screen.write_str(b"preempt: ", FG);
+        screen.write_str(if crate::task::is_preempt_enabled() { b"on" } else { b"off" }, FG);
+        screen.newline();
+        screen.write_str(b"demo_ticks: ", FG);
+        screen.write_u64(crate::task::demo_ticks(), FG);
+        screen.newline();
     } else if cmd == b"spawn" {
         crate::task::spawn(b"demo", demo_entry as fn());
         screen.write_line(b"spawned demo task", FG);
         crate::task::yield_now();
+    } else if cmd == b"preempt on" {
+        crate::task::set_preempt(true);
+        screen.write_line(b"preempt: on", FG);
+    } else if cmd == b"preempt off" {
+        crate::task::set_preempt(false);
+        screen.write_line(b"preempt: off", FG);
+    } else if cmd == b"preempt" {
+        screen.write_str(b"preempt: ", FG);
+        screen.write_str(if crate::task::is_preempt_enabled() { b"on" } else { b"off" }, FG);
+        screen.newline();
     } else {
         screen.write_line(b"Unknown command", FG);
     }
@@ -300,6 +314,9 @@ pub fn run(boot_info: &'static BootInfo) -> ! {
     // initial prompt
 screen.write_str(b"rustos> ", PROMPT);
                     let mut prompt_end_x = screen.cursor_x;
+
+    // background demo task: keeps incrementing demo_ticks while the shell is idle
+    crate::task::spawn(b"demo", demo_entry as fn());
 
     loop {
         if let Some(k) = crate::idt::pop_key() {
