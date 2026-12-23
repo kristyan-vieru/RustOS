@@ -1,6 +1,10 @@
 #![no_std]
 #![no_main]
 
+mod gdt;
+mod idt;
+mod pic;
+
 use boot_info::BootInfo;
 use noto_sans_mono_bitmap::{get_raster, FontWeight, RasterHeight, RasterizedChar};
 
@@ -81,6 +85,23 @@ fn measure_text_width(s: &str, weight: FontWeight, size: RasterHeight) -> usize 
     width
 }
 
+/// Write an unsigned 64-bit decimal number into `buf` (filled from the end)
+/// and return the corresponding `&str` slice. No `core::fmt` or `.chars()`.
+fn u64_to_decimal(mut v: u64, buf: &mut [u8; 16]) -> &str {
+    let mut i = buf.len();
+    if v == 0 {
+        i -= 1;
+        buf[i] = b'0';
+    } else {
+        while v > 0 {
+            i -= 1;
+            buf[i] = b'0' + (v % 10) as u8;
+            v /= 10;
+        }
+    }
+    unsafe { core::str::from_utf8_unchecked(&buf[i..]) }
+}
+
 /// Non-inlined runtime glyph lookup so the call cannot be constant-folded and
 /// the font tables are always resolved through real memory.
 #[inline(never)]
@@ -126,6 +147,16 @@ fn draw_str_aa(
 #[no_mangle]
 pub extern "sysv64" fn _start(boot_info: &'static BootInfo) -> ! {
     boot_info::serial::init();
+    gdt::init();
+    boot_info::serial::write_str("[KERNEL] GDT + TSS initialized OK\r\n");
+    boot_info::serial::write_str("Framebuffer: ");
+    boot_info::serial::write_u64(boot_info.width as u64);
+    boot_info::serial::write_str("x");
+    boot_info::serial::write_u64(boot_info.height as u64);
+    let region_count = (boot_info.memory_map_len / boot_info.descriptor_size) as u64;
+    boot_info::serial::write_str(" Memory regions: ");
+    boot_info::serial::write_u64(region_count);
+    boot_info::serial::write_str("\r\n");
 
     let msg = b"[KERNEL] RustOS x64 kernel entry reached!\r\n";
     for &b in msg {
@@ -182,7 +213,9 @@ pub extern "sysv64" fn _start(boot_info: &'static BootInfo) -> ! {
     let line2 = "Kernel: 0x100000 OK   Memory regions: ";
     let line2_w = measure_text_width(line2, FontWeight::Regular, RasterHeight::Size16);
     draw_str_aa(fb, stride_px, fb_pixels, line2, 20, status_y + 16, WHITE, FontWeight::Regular, RasterHeight::Size16);
-    draw_str_aa(fb, stride_px, fb_pixels, "106", 20 + line2_w, status_y + 16, SLATE_GRAY, FontWeight::Regular, RasterHeight::Size16);
+    let mut num_buf = [0u8; 16];
+    let region_str = u64_to_decimal(region_count, &mut num_buf);
+    draw_str_aa(fb, stride_px, fb_pixels, region_str, 20 + line2_w, status_y + 16, SLATE_GRAY, FontWeight::Regular, RasterHeight::Size16);
 
     // Verification: count pixels that differ from the background. Text that
     // failed to rasterize would leave only the orange bar/underline here.
@@ -216,7 +249,13 @@ pub extern "sysv64" fn _start(boot_info: &'static BootInfo) -> ! {
     }
     boot_info::serial::write_raw(b'\n');
 
+    // Initialize PIC, load IDT, and enable interrupts after the boot screen.
+    unsafe { pic::init(); }
+    idt::init();
+    unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
+    boot_info::serial::write_str("[KERNEL] PIC + PIT + PS/2 Keyboard initialized OK\r\n");
+
     loop {
-        unsafe { core::arch::asm!("cli", "hlt", options(nomem, nostack)) };
+        unsafe { core::arch::asm!("hlt", options(nomem, nostack)) };
     }
 }

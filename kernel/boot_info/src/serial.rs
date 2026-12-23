@@ -63,3 +63,41 @@ pub fn println(args: fmt::Arguments<'_>) {
     let _ = Writer.write_fmt(args);
     let _ = Writer.write_str("\n");
 }
+
+
+pub fn write_u64(mut val: u64) {
+    if val == 0 {
+        write_raw(b'0');
+        return;
+    }
+    let mut buf = [0u8; 20];
+    let mut i = buf.len();
+    while val > 0 {
+        i -= 1;
+        buf[i] = b'0' + (val % 10) as u8;
+        val /= 10;
+    }
+    while i < buf.len() {
+        write_raw(buf[i]);
+        i += 1;
+    }
+}
+
+pub fn write_hex(val: u64) {
+    write_raw(b'0');
+    write_raw(b'x');
+    let mut started = false;
+    let mut shift: i32 = 15;
+    while shift >= 0 {
+        let nib = ((val >> (shift as u32 * 4)) & 0xF) as u8;
+        if nib == 0 && !started {
+            if shift == 0 { write_raw(b'0'); }
+            shift -= 1;
+            continue;
+        }
+        started = true;
+        let c = if nib < 10 { b'0' + nib } else { b'a' + (nib - 10) };
+        write_raw(c);
+        shift -= 1;
+    }
+}
