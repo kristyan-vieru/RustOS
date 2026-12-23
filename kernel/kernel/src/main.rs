@@ -6,6 +6,7 @@ mod idt;
 mod pic;
 mod memory;
 mod allocator;
+mod ramfs;
 mod shell;
 
 use boot_info::BootInfo;
@@ -263,6 +264,8 @@ pub extern "sysv64" fn _start(boot_info: &'static BootInfo) -> ! {
     // Physical frame allocator + kernel heap.
     memory::init(boot_info);
     allocator::init();
+    ramfs::init();
+    boot_info::serial::write_str("[KERNEL] ramfs initialized OK\r\n");
     boot_info::serial::write_str("[KERNEL] Memory + Heap allocator initialized OK: ");
     boot_info::serial::write_u64(memory::total_usable_bytes() / (1024 * 1024));
     boot_info::serial::write_str(" MiB usable, heap: ");

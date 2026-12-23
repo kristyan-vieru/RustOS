@@ -36,17 +36,18 @@ struct Screen {
     fb_pixels: usize,
     w: usize,
     h: usize,
+    line_height: usize,
     cursor_x: usize,
     cursor_y: usize,
 }
 
 impl Screen {
     fn new(fb: *mut u32, stride: usize, fb_pixels: usize, w: usize, h: usize) -> Self {
-        Self { fb, stride, fb_pixels, w, h, cursor_x: 0, cursor_y: 4 }
+        Self { fb, stride, fb_pixels, w, h, line_height: 30, cursor_x: 16, cursor_y: 24 }
     }
 
     fn clear_cell(&self, x: usize, y: usize) {
-        for dy in 0..CELL_H {
+        for dy in 0..self.line_height {
             for dx in 0..CELL_W {
                 put_pixel(self.fb, self.stride, self.fb_pixels, x + dx, y + dy, DARK_SLATE);
             }
@@ -54,9 +55,9 @@ impl Screen {
     }
 
     fn newline(&mut self) {
-        self.cursor_x = 0;
-        self.cursor_y += CELL_H;
-        if self.cursor_y + CELL_H > self.h {
+        self.cursor_x = 16;
+        self.cursor_y += 24 + 6;
+        if self.cursor_y + 24 + 6 > self.h {
             clear_region(self.fb, self.stride, self.fb_pixels, self.w, self.h);
             self.cursor_y = 4;
         }
@@ -76,19 +77,31 @@ impl Screen {
         let x = self.cursor_x;
         let y = self.cursor_y;
         self.clear_cell(x, y);
-        if let Some(raster) = get_raster(c as char, FontWeight::Regular, RasterHeight::Size16) {
+        if let Some(raster) = get_raster(c as char, FontWeight::Regular, RasterHeight::Size24) {
             let rw = raster.width() as usize;
             let rh = raster.height() as usize;
             for py in 0..rh {
                 for px in 0..rw {
                     let alpha = raster.raster()[py][px];
                     if alpha == 0 { continue; }
-                    put_pixel(self.fb, self.stride, self.fb_pixels, x + px, y + py, color);
+                    let x = self.cursor_x + px;
+                    let y = self.cursor_y + py;
+                    // blend
+                    let bg = DARK_SLATE;
+                    let fg = color;
+                    let inv = 255u32 - alpha as u32;
+                    let bg_b = bg & 0xFF; let bg_g = (bg>>8)&0xFF; let bg_r=(bg>>16)&0xFF;
+                    let fg_b = fg & 0xFF; let fg_g = (fg>>8)&0xFF; let fg_r=(fg>>16)&0xFF;
+                    let out_b = (bg_b*inv + fg_b*alpha as u32)/255;
+                    let out_g = (bg_g*inv + fg_g*alpha as u32)/255;
+                    let out_r = (bg_r*inv + fg_r*alpha as u32)/255;
+                    let res = out_b | (out_g<<8) | (out_r<<16);
+                    put_pixel(self.fb, self.stride, self.fb_pixels, x, y, res);
                 }
             }
             self.cursor_x += rw;
         } else {
-            self.cursor_x += CELL_W;
+            self.cursor_x += 8;
         }
     }
 
@@ -128,11 +141,11 @@ impl Screen {
 
 fn handle_cmd(cmd: &[u8], screen: &mut Screen, boot_info: &'static BootInfo) {
     if cmd == b"help" {
-        screen.write_line(b"Commands: help clear mem ticks echo about heaptest", FG);
+        screen.write_line(b"Commands: help clear mem ticks echo about heaptest ls touch write cat rm", FG);
     } else if cmd == b"clear" {
         clear_region(screen.fb, screen.stride, screen.fb_pixels, screen.w, screen.h);
-        screen.cursor_x = 0;
-        screen.cursor_y = 4;
+        screen.cursor_x = 16;
+        screen.cursor_y = 24;
     } else if cmd == b"mem" {
         screen.write_line(b"Framebuffer: 1280x800", FG);
         screen.write_line(b"Kernel: 0x100000", FG);
@@ -180,6 +193,47 @@ fn handle_cmd(cmd: &[u8], screen: &mut Screen, boot_info: &'static BootInfo) {
     } else if cmd.starts_with(b"echo ") {
         screen.write_str(&cmd[5..], FG);
         screen.newline();
+    } else if cmd == b"ls" {
+        for f in crate::ramfs::file_list() {
+            screen.write_str(&f.name, FG);
+            screen.write_str(b" (", FG);
+            screen.write_u64(f.content.len() as u64, FG);
+            screen.write_str(b" bytes)", FG);
+            screen.newline();
+        }
+    } else if cmd.starts_with(b"touch ") {
+        let name = &cmd[6..];
+        match crate::ramfs::create(name) {
+            Ok(()) => screen.write_line(b"created", FG),
+            Err(e) => { screen.write_str(e.as_bytes(), FG); screen.newline(); }
+        }
+    } else if cmd.starts_with(b"write ") {
+        let rest = &cmd[6..];
+        // split name and text at first space
+        let mut split = rest.len();
+        for (i, &b) in rest.iter().enumerate() {
+            if b == b' ' { split = i; break; }
+        }
+        if split == rest.len() {
+            screen.write_line(b"usage: write <name> <text>", FG);
+        } else {
+            let name = &rest[..split];
+            let text = &rest[split+1..];
+            let _ = crate::ramfs::write(name, text);
+            screen.write_line(b"ok", FG);
+        }
+    } else if cmd.starts_with(b"cat ") {
+        let name = &cmd[4..];
+        match crate::ramfs::read(name) {
+            Some(data) => { screen.write_str(data, FG); screen.newline(); }
+            None => screen.write_line(b"File not found", FG),
+        }
+    } else if cmd.starts_with(b"rm ") {
+        let name = &cmd[3..];
+        match crate::ramfs::remove(name) {
+            Ok(()) => screen.write_line(b"removed", FG),
+            Err(_) => screen.write_line(b"File not found", FG),
+        }
     } else if cmd.is_empty() {
         // nothing
     } else {
@@ -205,9 +259,11 @@ pub fn run(boot_info: &'static BootInfo) -> ! {
 
     let mut line_buf = [0u8; 128];
     let mut line_len = 0usize;
+    let line_height = 30usize;
 
     // initial prompt
-    screen.write_str(b"rustos> ", PROMPT);
+screen.write_str(b"rustos> ", PROMPT);
+                    let mut prompt_end_x = screen.cursor_x;
 
     loop {
         if let Some(k) = crate::idt::pop_key() {
@@ -217,22 +273,28 @@ pub fn run(boot_info: &'static BootInfo) -> ! {
                     screen.newline();
                     handle_cmd(cmd, &mut screen, boot_info);
                     // new prompt on the current output line
-                    screen.write_str(b"rustos> ", PROMPT);
+screen.write_str(b"rustos> ", PROMPT);
+                    prompt_end_x = screen.cursor_x;
                     line_len = 0;
                 }
                 0x08 => {
-                    if line_len > 0 {
-                        line_len -= 1;
-                        if screen.cursor_x >= CELL_W {
-                            screen.cursor_x -= CELL_W;
-                        }
-                        screen.clear_cell(screen.cursor_x, screen.cursor_y);
+                    if line_len == 0 {
+                        continue;
                     }
+                    line_len -= 1;
+                    for y in screen.cursor_y..screen.cursor_y + line_height {
+                        for x in prompt_end_x..w {
+                            put_pixel(screen.fb, screen.stride, screen.fb_pixels, x, y, DARK_SLATE);
+                        }
+                    }
+                    screen.cursor_x = prompt_end_x;
+                    screen.write_str(&line_buf[..line_len], FG);
                 }
                 c if c >= 0x20 && c <= 0x7E => {
                     if line_len < line_buf.len() {
                         line_buf[line_len] = c;
                         line_len += 1;
+                        screen.clear_cell(screen.cursor_x, screen.cursor_y);
                         screen.write_char(c, FG);
                     }
                 }
