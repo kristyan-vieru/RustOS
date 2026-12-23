@@ -4,10 +4,14 @@
 mod gdt;
 mod idt;
 mod pic;
+mod memory;
+mod allocator;
 mod shell;
 
 use boot_info::BootInfo;
 use noto_sans_mono_bitmap::{get_raster, FontWeight, RasterHeight, RasterizedChar};
+
+extern crate alloc;
 
 const DARK_SLATE: u32 = 0x0011_1418;
 const ORANGE: u32 = 0x00F9_7316;
@@ -255,6 +259,17 @@ pub extern "sysv64" fn _start(boot_info: &'static BootInfo) -> ! {
     idt::init();
     unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
     boot_info::serial::write_str("[KERNEL] PIC + PIT + PS/2 Keyboard initialized OK\r\n");
+
+    // Physical frame allocator + kernel heap.
+    memory::init(boot_info);
+    allocator::init();
+    boot_info::serial::write_str("[KERNEL] Memory + Heap allocator initialized OK: ");
+    boot_info::serial::write_u64(memory::total_usable_bytes() / (1024 * 1024));
+    boot_info::serial::write_str(" MiB usable, heap: ");
+    boot_info::serial::write_u64(allocator::heap_size());
+    boot_info::serial::write_str(" bytes at ");
+    boot_info::serial::write_hex(allocator::heap_start());
+    boot_info::serial::write_str("\r\n");
 
     // boot banner on screen
     // (already cleared); print at top row below accent
