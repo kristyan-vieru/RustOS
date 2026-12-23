@@ -85,6 +85,7 @@ unsafe fn inb(port: u16) -> u8 {
 
 fn scancode_to_ascii(sc: u8) -> Option<u8> {
     match sc {
+        0x01 => Some(b'\x1B'), // ESC
         0x02 => Some(b'1'), 0x03 => Some(b'2'), 0x04 => Some(b'3'), 0x05 => Some(b'4'),
         0x06 => Some(b'5'), 0x07 => Some(b'6'), 0x08 => Some(b'7'), 0x09 => Some(b'8'),
         0x0A => Some(b'9'), 0x0B => Some(b'0'),         0x0C => Some(b'-'), 0x0D => Some(b'='),

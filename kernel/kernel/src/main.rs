@@ -11,6 +11,7 @@ mod ramfs;
 mod pci;
 mod task;
 mod shell;
+mod gui;
 
 use boot_info::BootInfo;
 use noto_sans_mono_bitmap::{get_raster, FontWeight, RasterHeight, RasterizedChar};

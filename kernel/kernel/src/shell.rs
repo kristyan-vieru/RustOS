@@ -149,7 +149,7 @@ fn demo_entry() {
 
 fn handle_cmd(cmd: &[u8], screen: &mut Screen, boot_info: &'static BootInfo) {
     if cmd == b"help" {
-        screen.write_line(b"Commands: help clear mem ticks echo about heaptest ls touch write cat rm paging ps spawn preempt lspci", FG);
+        screen.write_line(b"Commands: help clear mem ticks echo about heaptest ls touch write cat rm paging ps spawn preempt lspci gui", FG);
     } else if cmd == b"clear" {
         clear_region(screen.fb, screen.stride, screen.fb_pixels, screen.w, screen.h);
         screen.cursor_x = 16;
@@ -316,12 +316,26 @@ fn handle_cmd(cmd: &[u8], screen: &mut Screen, boot_info: &'static BootInfo) {
             screen.write_str(crate::pci::class_name(d.class_code).as_bytes(), FG);
             screen.newline();
         }
-        screen.write_str(b"Total: ", FG);
-        screen.write_u64(crate::pci::count() as u64, FG);
-        screen.newline();
-    } else {
-        screen.write_line(b"Unknown command", FG);
-    }
+            screen.write_str(b"Total: ", FG);
+            screen.write_u64(crate::pci::count() as u64, FG);
+            screen.newline();
+        } else if cmd == b"gui" {
+            crate::gui::desktop(boot_info);
+            // restore the accent bar and clear the text area, then let run()
+            // repaint the "rustos> " prompt at the home position.
+            for y in 0..4usize.min(screen.h) {
+                let mut x = 0usize;
+                while x < screen.w {
+                    put_pixel(screen.fb, screen.stride, screen.fb_pixels, x, y, ORANGE);
+                    x += 1;
+                }
+            }
+            clear_region(screen.fb, screen.stride, screen.fb_pixels, screen.w, screen.h);
+            screen.cursor_x = 16;
+            screen.cursor_y = 24;
+        } else {
+            screen.write_line(b"Unknown command", FG);
+        }
 }
 
 pub fn run(boot_info: &'static BootInfo) -> ! {
