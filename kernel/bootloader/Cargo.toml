@@ -1,0 +1,18 @@
+[package]
+name = "bootloader"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "bootloader"
+path = "src/main.rs"
+
+[dependencies]
+boot_info = { path = "../boot_info" }
+uefi = { version = "0.42", features = ["alloc"] }
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"
