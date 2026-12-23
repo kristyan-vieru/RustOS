@@ -8,6 +8,7 @@ mod memory;
 mod allocator;
 mod paging;
 mod ramfs;
+mod pci;
 mod task;
 mod shell;
 
@@ -272,6 +273,10 @@ pub extern "sysv64" fn _start(boot_info: &'static BootInfo) -> ! {
     boot_info::serial::write_str("\r\n");
     ramfs::init();
     boot_info::serial::write_str("[KERNEL] ramfs initialized OK\r\n");
+    pci::init();
+    boot_info::serial::write_str("[KERNEL] PCI scan complete: ");
+    boot_info::serial::write_u64(pci::count() as u64);
+    boot_info::serial::write_str(" devices found\r\n");
 
     // Cooperative multitasking: wrap the boot flow as Task 0 ("shell").
     task::init();

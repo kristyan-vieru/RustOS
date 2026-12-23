@@ -109,9 +109,9 @@ impl Screen {
         for &b in s {
             if b == b'\n' {
                 self.newline();
-            } else {
-                self.write_char(b, color);
-            }
+    } else {
+        self.write_char(b, color);
+    }
         }
     }
 
@@ -149,7 +149,7 @@ fn demo_entry() {
 
 fn handle_cmd(cmd: &[u8], screen: &mut Screen, boot_info: &'static BootInfo) {
     if cmd == b"help" {
-        screen.write_line(b"Commands: help clear mem ticks echo about heaptest ls touch write cat rm paging ps spawn preempt", FG);
+        screen.write_line(b"Commands: help clear mem ticks echo about heaptest ls touch write cat rm paging ps spawn preempt lspci", FG);
     } else if cmd == b"clear" {
         clear_region(screen.fb, screen.stride, screen.fb_pixels, screen.w, screen.h);
         screen.cursor_x = 16;
@@ -285,6 +285,39 @@ fn handle_cmd(cmd: &[u8], screen: &mut Screen, boot_info: &'static BootInfo) {
     } else if cmd == b"preempt" {
         screen.write_str(b"preempt: ", FG);
         screen.write_str(if crate::task::is_preempt_enabled() { b"on" } else { b"off" }, FG);
+        screen.newline();
+    } else if cmd == b"lspci" {
+        for d in crate::pci::device_list() {
+            let hex = b"0123456789abcdef";
+            let mut buf = [0u8; 2];
+            buf[0] = hex[(d.bus >> 4) as usize];
+            buf[1] = hex[(d.bus & 0xF) as usize];
+            screen.write_str(&buf, FG);
+            screen.write_str(b":", FG);
+            let mut buf = [0u8; 2];
+            buf[0] = hex[(d.slot >> 4) as usize];
+            buf[1] = hex[(d.slot & 0xF) as usize];
+            screen.write_str(&buf, FG);
+            screen.write_str(b".", FG);
+            let mut buf = [0u8; 1];
+            buf[0] = hex[d.func as usize];
+            screen.write_str(&buf, FG);
+            screen.write_str(b"  ", FG);
+            let mut buf = [0u8; 4];
+            let v = d.vendor_id as u32;
+            for i in 0..4 { buf[3-i] = hex[((v >> (i*4)) & 0xF) as usize]; }
+            screen.write_str(&buf, FG);
+            screen.write_str(b":", FG);
+            let mut buf = [0u8; 4];
+            let dv = d.device_id as u32;
+            for i in 0..4 { buf[3-i] = hex[((dv >> (i*4)) & 0xF) as usize]; }
+            screen.write_str(&buf, FG);
+            screen.write_str(b"  ", FG);
+            screen.write_str(crate::pci::class_name(d.class_code).as_bytes(), FG);
+            screen.newline();
+        }
+        screen.write_str(b"Total: ", FG);
+        screen.write_u64(crate::pci::count() as u64, FG);
         screen.newline();
     } else {
         screen.write_line(b"Unknown command", FG);
