@@ -149,7 +149,7 @@ fn demo_entry() {
 
 fn handle_cmd(cmd: &[u8], screen: &mut Screen, boot_info: &'static BootInfo) {
     if cmd == b"help" {
-        screen.write_line(b"Commands: help clear mem ticks echo about heaptest ls touch write cat rm paging ps spawn preempt lspci gui", FG);
+        screen.write_line(b"Commands: help clear mem ticks echo about heaptest ls touch write cat rm paging ps spawn preempt lspci gui diskinfo diskread", FG);
     } else if cmd == b"clear" {
         clear_region(screen.fb, screen.stride, screen.fb_pixels, screen.w, screen.h);
         screen.cursor_x = 16;
@@ -319,7 +319,54 @@ fn handle_cmd(cmd: &[u8], screen: &mut Screen, boot_info: &'static BootInfo) {
             screen.write_str(b"Total: ", FG);
             screen.write_u64(crate::pci::count() as u64, FG);
             screen.newline();
-        } else if cmd == b"gui" {
+        } else if cmd == b"diskinfo" {
+        if crate::ata::is_present() {
+            screen.write_str(b"ATA drive: present, sectors: ", FG);
+            screen.write_u64(crate::ata::sector_count(), FG);
+            screen.write_str(b" (", FG);
+            screen.write_u64(crate::ata::sector_count() * 512 / (1024*1024), FG);
+            screen.write_str(b" MiB)", FG);
+            screen.newline();
+        } else {
+            screen.write_line(b"ATA drive: not detected", FG);
+        }
+    } else if cmd.starts_with(b"diskread ") {
+        let arg = &cmd[9..];
+        let mut lba: u32 = 0;
+        let mut ok = arg.len() > 0;
+        for &b in arg {
+            if b >= b'0' && b <= b'9' {
+                lba = lba * 10 + (b - b'0') as u32;
+            } else { ok = false; break; }
+        }
+        if !ok || !crate::ata::is_present() {
+            screen.write_line(b"usage: diskread <lba> (drive must be present)", FG);
+        } else {
+            let mut buf = [0u8; 512];
+            if crate::ata::read_sector(lba, &mut buf) {
+                let hex = b"0123456789abcdef";
+                for i in 0..64usize {
+                    let byte = buf[i];
+                    let mut h = [0u8; 2];
+                    h[0] = hex[(byte >> 4) as usize];
+                    h[1] = hex[(byte & 0xF) as usize];
+                    screen.write_str(&h, FG);
+                    screen.write_str(b" ", FG);
+                }
+                screen.newline();
+                for i in 0..64usize {
+                    let c = buf[i];
+                    let ch = if c >= 0x20 && c <= 0x7E { c } else { b'.' };
+                    let mut arr = [0u8; 1];
+                    arr[0] = ch;
+                    screen.write_str(&arr, FG);
+                }
+                screen.newline();
+            } else {
+                screen.write_line(b"read failed", FG);
+            }
+        }
+    } else if cmd == b"gui" {
             crate::gui::desktop(boot_info);
             // restore the accent bar and clear the text area, then let run()
             // repaint the "rustos> " prompt at the home position.

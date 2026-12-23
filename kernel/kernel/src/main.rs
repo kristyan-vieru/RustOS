@@ -9,6 +9,7 @@ mod allocator;
 mod paging;
 mod ramfs;
 mod pci;
+mod ata;
 mod task;
 mod shell;
 mod gui;
@@ -281,6 +282,14 @@ pub extern "sysv64" fn _start(boot_info: &'static BootInfo) -> ! {
     boot_info::serial::write_str("[KERNEL] PCI scan complete: ");
     boot_info::serial::write_u64(pci::count() as u64);
     boot_info::serial::write_str(" devices found\r\n");
+    ata::init();
+    if ata::is_present() {
+        boot_info::serial::write_str("[KERNEL] ATA primary master: present (");
+        boot_info::serial::write_u64(ata::sector_count());
+        boot_info::serial::write_str(" sectors)\r\n");
+    } else {
+        boot_info::serial::write_str("[KERNEL] ATA primary master: not detected\r\n");
+    }
 
     // Cooperative multitasking: wrap the boot flow as Task 0 ("shell").
     task::init();
