@@ -12,6 +12,7 @@ mod pci;
 mod task;
 mod shell;
 mod gui;
+mod mouse;
 
 use boot_info::BootInfo;
 use noto_sans_mono_bitmap::{get_raster, FontWeight, RasterHeight, RasterizedChar};
@@ -264,6 +265,8 @@ pub extern "sysv64" fn _start(boot_info: &'static BootInfo) -> ! {
     idt::init();
     unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
     boot_info::serial::write_str("[KERNEL] PIC + PIT + PS/2 Keyboard initialized OK\r\n");
+    mouse::init();
+    boot_info::serial::write_str("[KERNEL] PS/2 mouse initialized OK\r\n");
 
     // Physical frame allocator + kernel heap.
     memory::init(boot_info);

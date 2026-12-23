@@ -2,6 +2,7 @@ use core::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use boot_info::serial;
 use crate::pic;
 use crate::task;
+use crate::mouse;
 
 static TICKS: AtomicU64 = AtomicU64::new(0);
 
@@ -182,6 +183,12 @@ extern "C" fn keyboard_handler() {
     );
 }
 
+/// PS/2 mouse IRQ (vector 44 / IRQ 12): read byte from 0x60 via mouse.
+fn mouse_irq() {
+    mouse::handle_byte();
+    unsafe { pic::end_of_interrupt(12); }
+}
+
 pub fn ticks() -> u64 {
     TICKS.load(Ordering::Relaxed)
 }
@@ -197,6 +204,45 @@ pub fn pop_key() -> Option<u8> {
     Some(c)
 }
 
+#[unsafe(naked)]
+extern "C" fn mouse_handler() {
+    core::arch::naked_asm!(
+        "push rax",
+        "push rcx",
+        "push rdx",
+        "push rbx",
+        "push rbp",
+        "push rsi",
+        "push rdi",
+        "push r8",
+        "push r9",
+        "push r10",
+        "push r11",
+        "push r12",
+        "push r13",
+        "push r14",
+        "push r15",
+        "call {}",
+        "pop r15",
+        "pop r14",
+        "pop r13",
+        "pop r12",
+        "pop r11",
+        "pop r10",
+        "pop r9",
+        "pop r8",
+        "pop rdi",
+        "pop rsi",
+        "pop rbp",
+        "pop rbx",
+        "pop rdx",
+        "pop rcx",
+        "pop rax",
+        "iretq",
+        sym mouse_irq
+    );
+}
+
 pub fn init() {
     unsafe {
         for i in 0..256usize {
@@ -206,6 +252,7 @@ pub fn init() {
         IDT[8].ist = 1;
         set_gate(32, timer_handler as *const () as u64, 0);
         set_gate(33, keyboard_handler as *const () as u64, 0);
+        set_gate(44, mouse_handler as *const () as u64, 0);
         let idt_ptr = IdtPtr { limit: (core::mem::size_of_val(&IDT) - 1) as u16, base: IDT.as_ptr() as u64 };
         core::arch::asm!("lidt [{}]", in(reg) &idt_ptr, options(nostack));
     }

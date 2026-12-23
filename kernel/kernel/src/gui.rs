@@ -4,6 +4,7 @@ use boot_info::BootInfo;
 use noto_sans_mono_bitmap::{get_raster, FontWeight, RasterHeight, RasterizedChar};
 
 use crate::idt;
+use crate::mouse;
 use crate::memory;
 use crate::paging;
 use crate::ramfs;
@@ -347,7 +348,8 @@ fn draw_dock(fb: *mut u32, stride: usize, fb_pixels: usize, w: usize, h: usize) 
     }
 }
 
-fn draw_desktop(fb: *mut u32, stride: usize, fb_pixels: usize, w: usize, h: usize, ticks: u64) {
+fn draw_desktop(fb: *mut u32, stride: usize, fb_pixels: usize, w: usize, h: usize, ticks: u64, show_sys: bool, show_files: bool) {
+    fill_rect(fb, stride, fb_pixels, 0, 0, w, h, 0x000F_172A);
     // top bar: dark strip with "RustOS" left, live uptime right.
     fill_rect(fb, stride, fb_pixels, 0, 0, w, BAR_H, BAR);
     fill_rect(fb, stride, fb_pixels, 0, BAR_H, w, 2, BAR_EDGE);
@@ -364,19 +366,88 @@ fn draw_desktop(fb: *mut u32, stride: usize, fb_pixels: usize, w: usize, h: usiz
     let up_x = if w > up_w + 20 { w - up_w - 20 } else { 0 };
     draw_text(fb, stride, fb_pixels, &up[..n], up_x, 14, MUTED, FontWeight::Regular, RasterHeight::Size16);
 
-    draw_sys_info_window(fb, stride, fb_pixels, 120, 100, 470, 190, ticks);
-    draw_files_window(fb, stride, fb_pixels, 620, 100, 540, 190);
+    if show_sys { draw_sys_info_window(fb, stride, fb_pixels, 120, 100, 470, 190, ticks); }
+    if show_files { draw_files_window(fb, stride, fb_pixels, 620, 100, 540, 190); }
     draw_dock(fb, stride, fb_pixels, w, h);
 
     draw_text(fb, stride, fb_pixels, b"ESC/q: shell", w - 150, h - 26, MUTED, FontWeight::Regular, RasterHeight::Size16);
 }
 
+const CUR_W: usize = 10;
+const CUR_H: usize = 14;
+static CURSOR_BMP: [u8; CUR_W * CUR_H] = [
+    1,0,0,0,0,0,0,0,0,0,
+    1,1,0,0,0,0,0,0,0,0,
+    1,1,1,0,0,0,0,0,0,0,
+    1,1,1,1,0,0,0,0,0,0,
+    1,1,1,1,1,0,0,0,0,0,
+    1,1,1,1,1,1,0,0,0,0,
+    1,1,1,1,1,1,1,0,0,0,
+    1,1,1,1,1,1,1,1,0,0,
+    1,1,1,1,1,1,1,1,1,0,
+    1,1,1,1,1,1,0,0,0,0,
+    1,1,0,1,1,0,0,0,0,0,
+    1,0,0,0,1,1,0,0,0,0,
+    0,0,0,0,0,1,1,0,0,0,
+    0,0,0,0,0,0,1,0,0,0,
+];
+
+fn save_patch(fb: *mut u32, stride: usize, fb_pixels: usize, x: usize, y: usize, w: usize, h: usize, saved: &mut [u32]) {
+    let mut row = 0;
+    while row < CUR_H {
+        let mut col = 0;
+        while col < CUR_W {
+            let px = x + col;
+            let py = y + row;
+            let idx = row * CUR_W + col;
+            if px < w && py < h {
+                saved[idx] = unsafe { *fb.add(py * stride + px) };
+            } else { saved[idx] = 0; }
+            col += 1;
+        }
+        row += 1;
+    }
+}
+
+fn restore_patch(fb: *mut u32, stride: usize, fb_pixels: usize, x: usize, y: usize, w: usize, h: usize, saved: &[u32]) {
+    let mut row = 0;
+    while row < CUR_H {
+        let mut col = 0;
+        while col < CUR_W {
+            let px = x + col;
+            let py = y + row;
+            if px < w && py < h {
+                put_pixel(fb, stride, fb_pixels, px, py, saved[row * CUR_W + col]);
+            }
+            col += 1;
+        }
+        row += 1;
+    }
+}
+
+fn draw_cursor(fb: *mut u32, stride: usize, fb_pixels: usize, x: usize, y: usize, w: usize, h: usize) {
+    let mut i = 0;
+    while i < CUR_W * CUR_H {
+        if CURSOR_BMP[i] == 1 {
+            let col = i % CUR_W;
+            let row = i / CUR_W;
+            let px = x + col;
+            let py = y + row;
+            if px < w && py < h {
+                put_pixel(fb, stride, fb_pixels, px, py, 0x00F8FAFC);
+            }
+        }
+        i += 1;
+    }
+}
+static mut BACKBUF: [u32; 1280 * 800] = [0; 1280 * 800];
 pub fn desktop(boot_info: &'static BootInfo) {
     let fb = boot_info.framebuffer_addr as *mut u32;
     let stride = boot_info.pixels_per_scan_line as usize;
     let fb_pixels = boot_info.framebuffer_size / 4;
     let w = boot_info.width as usize;
     let h = boot_info.height as usize;
+    let back = unsafe { BACKBUF.as_mut_ptr() };
 
     // Background gradient (drawn once; windows redraw over it each frame).
     let band = 8usize;
@@ -390,21 +461,84 @@ pub fn desktop(boot_info: &'static BootInfo) {
 
     let mut last_ticks = idt::ticks();
     let mut redraw = true;
+    let mut show_sys = true;
+    let mut show_files = true;
+    let (px0, py0, _, _) = mouse::state();
+    let mut prev_x = px0 as usize;
+    let mut prev_y = py0 as usize;
+    let mut saved: [u32; CUR_W * CUR_H] = [0; CUR_W * CUR_H];
+    save_patch(fb, stride, fb_pixels, prev_x, prev_y, w, h, &mut saved);
+    draw_cursor(fb, stride, fb_pixels, prev_x, prev_y, w, h);
+    let mut last_mx: i32 = -1;
+    let mut last_my: i32 = -1;
 
     'gui: loop {
         if exit_requested() {
             break 'gui;
         }
+        let (mx, my, left_edge, _) = mouse::state();
+        if mx != last_mx || my != last_my { last_mx = mx; last_my = my; redraw = true; }
+        if left_edge {
+            // dock tiles geometry
+            const TILE_W: usize = 100;
+            const TILE_H: usize = 90;
+            const GAP: usize = 20;
+            let total = 3 * TILE_W + 2 * GAP;
+            let mut dx = if w > total { (w - total) / 2 } else { 0 };
+            let dy = h as i32 - 130;
+            // Shell tile
+            if mx >= dx as i32 && mx < (dx + TILE_W) as i32 && my >= dy && my < dy + TILE_H as i32 {
+                break 'gui;
+            }
+            dx += TILE_W + GAP;
+            // Files tile
+            if mx >= dx as i32 && mx < (dx + TILE_W) as i32 && my >= dy && my < dy + TILE_H as i32 {
+                show_files = !show_files;
+                redraw = true;
+            }
+            dx += TILE_W + GAP;
+            // Sys tile
+            if mx >= dx as i32 && mx < (dx + TILE_W) as i32 && my >= dy && my < dy + TILE_H as i32 {
+                show_sys = !show_sys;
+                redraw = true;
+            }
+            // close dots: sys window
+            if show_sys {
+                let cx = 120usize + 470 - 46;
+                let cy = 100usize + TITLE_H / 2 - 3;
+                if mx >= cx as i32 && mx < (cx + 7) as i32 && my >= cy as i32 && my < (cy + 7) as i32 {
+                    show_sys = false; redraw = true;
+                }
+            }
+            if show_files {
+                let cx = 620usize + 540 - 46;
+                let cy = 100usize + TITLE_H / 2 - 3;
+                if mx >= cx as i32 && mx < (cx + 7) as i32 && my >= cy as i32 && my < (cy + 7) as i32 {
+                    show_files = false; redraw = true;
+                }
+            }
+        }
         let now = idt::ticks();
+        if mx as usize != prev_x || my as usize != prev_y {
+            let nx = mx as usize; let ny = my as usize;
+            prev_x = nx; prev_y = ny;
+            redraw = true;
+        }
         if now != last_ticks || redraw {
             last_ticks = now;
             redraw = false;
-            draw_desktop(fb, stride, fb_pixels, w, h, now);
+            draw_desktop(back, stride, fb_pixels, w, h, now, show_sys, show_files);
+            let cx = prev_x; let cy = prev_y;
+            if cx < w && cy < h { draw_cursor(back, stride, fb_pixels, cx, cy, w, h); }
+            // copy
+            let mut row = 0;
+            while row < h {
+                unsafe { core::ptr::copy_nonoverlapping(back.add(row * w), fb.add(row * stride), w); }
+                row += 1;
+            }
         }
         task::yield_now();
-        unsafe {
-            core::arch::asm!("hlt", options(nomem, nostack));
-        }
+        unsafe { core::arch::asm!("hlt", options(nomem, nostack)); }
     }
 
     // Clear the screen back to #111418 and return control to the text shell.
