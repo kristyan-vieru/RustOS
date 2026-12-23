@@ -1,4 +1,3 @@
-[rustos_readme (1).md](https://github.com/user-attachments/files/36769383/rustos_readme.1.md)
 # RustOS
 
 A dual-track operating system project written in Rust: a lightweight **Debian Bookworm live ISO** (`v0.3.0`) with custom `eframe`/`egui` desktop apps, and a **bare-metal `x86_64` UEFI kernel** (`no_std`, `x86_64-unknown-none`).
