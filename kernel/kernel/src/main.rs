@@ -6,7 +6,9 @@ mod idt;
 mod pic;
 mod memory;
 mod allocator;
+mod paging;
 mod ramfs;
+mod task;
 mod shell;
 
 use boot_info::BootInfo;
@@ -264,8 +266,17 @@ pub extern "sysv64" fn _start(boot_info: &'static BootInfo) -> ! {
     // Physical frame allocator + kernel heap.
     memory::init(boot_info);
     allocator::init();
+    paging::init(boot_info);
+    boot_info::serial::write_str("[KERNEL] Paging initialized OK, CR3=0x");
+    boot_info::serial::write_u64(paging::cr3());
+    boot_info::serial::write_str("\r\n");
     ramfs::init();
     boot_info::serial::write_str("[KERNEL] ramfs initialized OK\r\n");
+
+    // Cooperative multitasking: wrap the boot flow as Task 0 ("shell").
+    task::init();
+    boot_info::serial::write_str("[KERNEL] Task scheduler initialized OK\r\n");
+
     boot_info::serial::write_str("[KERNEL] Memory + Heap allocator initialized OK: ");
     boot_info::serial::write_u64(memory::total_usable_bytes() / (1024 * 1024));
     boot_info::serial::write_str(" MiB usable, heap: ");

@@ -139,9 +139,19 @@ impl Screen {
     }
 }
 
+fn demo_entry() {
+    let n = crate::task::demo_tick();
+    boot_info::serial::write_str("[demo] task ");
+    boot_info::serial::write_u64(n);
+    boot_info::serial::write_str(" running\r\n");
+    loop {
+        crate::task::yield_now();
+    }
+}
+
 fn handle_cmd(cmd: &[u8], screen: &mut Screen, boot_info: &'static BootInfo) {
     if cmd == b"help" {
-        screen.write_line(b"Commands: help clear mem ticks echo about heaptest ls touch write cat rm", FG);
+        screen.write_line(b"Commands: help clear mem ticks echo about heaptest ls touch write cat rm paging ps spawn", FG);
     } else if cmd == b"clear" {
         clear_region(screen.fb, screen.stride, screen.fb_pixels, screen.w, screen.h);
         screen.cursor_x = 16;
@@ -234,8 +244,34 @@ fn handle_cmd(cmd: &[u8], screen: &mut Screen, boot_info: &'static BootInfo) {
             Ok(()) => screen.write_line(b"removed", FG),
             Err(_) => screen.write_line(b"File not found", FG),
         }
-    } else if cmd.is_empty() {
-        // nothing
+    } else if cmd == b"paging" || cmd == b"vmem" {
+        let mut buf = [0u8; 16];
+        let mut v = crate::paging::cr3();
+        let mut i = buf.len();
+        if v == 0 { i -= 1; buf[i] = b'0'; }
+        else { while v > 0 { i -= 1; let d = (v & 0xF) as u8; buf[i] = if d < 10 { b'0'+d } else { b'a'+(d-10) }; v >>= 4; } }
+        screen.write_str(b"CR3: 0x", FG);
+        screen.write_str(&buf[i..], FG);
+        screen.newline();
+        screen.write_str(b"Page tables allocated: ", FG);
+        screen.write_u64(crate::paging::page_tables_allocated(), FG);
+        screen.newline();
+        screen.write_str(b"Mapped regions: ", FG);
+        screen.write_u64(crate::paging::mapped_regions_count(), FG);
+        screen.newline();
+    } else if cmd == b"ps" {
+        for (id, name, state) in crate::task::tasks() {
+            screen.write_str(b"  ", FG);
+            screen.write_u64(id, FG);
+            screen.write_str(b"  ", FG);
+            screen.write_str(name, FG);
+            screen.write_str(b"  ", FG);
+            screen.write_line(state.as_bytes(), FG);
+        }
+    } else if cmd == b"spawn" {
+        crate::task::spawn(b"demo", demo_entry as fn());
+        screen.write_line(b"spawned demo task", FG);
+        crate::task::yield_now();
     } else {
         screen.write_line(b"Unknown command", FG);
     }
@@ -301,6 +337,7 @@ screen.write_str(b"rustos> ", PROMPT);
                 _ => {}
             }
         }
+        crate::task::yield_now();
         unsafe { core::arch::asm!("hlt", options(nomem, nostack)); }
     }
 }
