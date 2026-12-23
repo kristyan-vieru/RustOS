@@ -1,8 +1,13 @@
-use core::sync::atomic::{AtomicU64, Ordering};
+use core::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use boot_info::serial;
 use crate::pic;
 
 static TICKS: AtomicU64 = AtomicU64::new(0);
+
+const RING_SIZE: usize = 256;
+static mut KEY_RING: [u8; RING_SIZE] = [0; RING_SIZE];
+static RING_HEAD: AtomicUsize = AtomicUsize::new(0);
+static RING_TAIL: AtomicUsize = AtomicUsize::new(0);
 
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -55,6 +60,13 @@ fn keyboard_irq() {
     if sc < 0x80 {
         if let Some(c) = scancode_to_ascii(sc) {
             serial::write_raw(c);
+            let head = RING_HEAD.load(Ordering::Relaxed);
+            let next = (head + 1) % RING_SIZE;
+            let tail = RING_TAIL.load(Ordering::Relaxed);
+            if next != tail {
+                unsafe { KEY_RING[head] = c; }
+                RING_HEAD.store(next, Ordering::Release);
+            }
         }
     }
     unsafe { pic::end_of_interrupt(1); }
@@ -73,7 +85,8 @@ fn scancode_to_ascii(sc: u8) -> Option<u8> {
     match sc {
         0x02 => Some(b'1'), 0x03 => Some(b'2'), 0x04 => Some(b'3'), 0x05 => Some(b'4'),
         0x06 => Some(b'5'), 0x07 => Some(b'6'), 0x08 => Some(b'7'), 0x09 => Some(b'8'),
-        0x0A => Some(b'9'), 0x0B => Some(b'0'), 0x0C => Some(b'-'), 0x0D => Some(b'='),
+        0x0A => Some(b'9'), 0x0B => Some(b'0'),         0x0C => Some(b'-'), 0x0D => Some(b'='),
+        0x0E => Some(0x08),
         0x10 => Some(b'q'), 0x11 => Some(b'w'), 0x12 => Some(b'e'), 0x13 => Some(b'r'),
         0x14 => Some(b't'), 0x15 => Some(b'y'), 0x16 => Some(b'u'), 0x17 => Some(b'i'),
         0x18 => Some(b'o'), 0x19 => Some(b'p'), 0x1A => Some(b'['), 0x1B => Some(b']'),
@@ -164,6 +177,21 @@ extern "C" fn keyboard_handler() {
         "iretq",
         sym keyboard_irq
     );
+}
+
+pub fn ticks() -> u64 {
+    TICKS.load(Ordering::Relaxed)
+}
+
+pub fn pop_key() -> Option<u8> {
+    let tail = RING_TAIL.load(Ordering::Relaxed);
+    let head = RING_HEAD.load(Ordering::Acquire);
+    if tail == head {
+        return None;
+    }
+    let c = unsafe { KEY_RING[tail] };
+    RING_TAIL.store((tail + 1) % RING_SIZE, Ordering::Release);
+    Some(c)
 }
 
 pub fn init() {

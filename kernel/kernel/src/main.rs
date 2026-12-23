@@ -4,6 +4,7 @@
 mod gdt;
 mod idt;
 mod pic;
+mod shell;
 
 use boot_info::BootInfo;
 use noto_sans_mono_bitmap::{get_raster, FontWeight, RasterHeight, RasterizedChar};
@@ -255,7 +256,8 @@ pub extern "sysv64" fn _start(boot_info: &'static BootInfo) -> ! {
     unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
     boot_info::serial::write_str("[KERNEL] PIC + PIT + PS/2 Keyboard initialized OK\r\n");
 
-    loop {
-        unsafe { core::arch::asm!("hlt", options(nomem, nostack)) };
-    }
+    // boot banner on screen
+    // (already cleared); print at top row below accent
+    // use shell run
+    shell::run(boot_info);
 }
